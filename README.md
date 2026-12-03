@@ -72,8 +72,8 @@ xcd -i 192.168.55.10 -p 10111 -k keyfile.bin -o /home/user/receivedFilesDir -m /
 xcd -o ~/receiveDirectory/ --wl-protocol kpk
 ```
   
-- xcd can be stopped by sending SIGINT or CTRL+C on the terminal  
-- though thats not a 'graceful' shutdown yet, it will terminate an ongoing transfer 
+- xcd can be stopped by sending SIGINT or CTRL+C on the terminal
+- it will wait for ongoing transfers to finish before closing  
   
   
 ### Client (xcc):  
@@ -92,10 +92,10 @@ xcc -s 192.168.55.10 -p 10111 -f /file/to/forward/file.bin
 ```  
 
 
-- send a file with limited bandwidth (in byte per sec) and status information:  
+- send a file with limited bandwidth (in kbyte per sec) and status information:  
 
 ```bash
-xcc -s 192.168.55.10 -p 10111 -b 256000 -S -f /file/to/forward/file.bin
+xcc -s 192.168.55.10 -p 10111 --bandwidth 256k -S -f /file/to/forward/file.bin
 ```  
 
 
