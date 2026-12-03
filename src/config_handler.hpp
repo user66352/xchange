@@ -9,9 +9,6 @@
 
 #include "xchange.hpp"
 
-// #define CLIENT
-// #define SERVER
-
 #ifdef CLIENT
 const std::string BASE_CONFIG_DIR{".config/xchange/client/"};
 const std::string LOCAL_ID_FILE{"client.id"};

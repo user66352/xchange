@@ -19,7 +19,8 @@
 
 struct CliArgs
 {
-    std::string serverIP = "";
+    std::string serverIP_4 = "";
+    std::string serverIP_6 = "";
     std::string port = std::to_string(DEFAULT_PORT);
     std::string msg = "";
     std::string name = "";
@@ -50,10 +51,17 @@ int parseArgs(int argc, char* argv[], CliArgs &args)
     {
         tmp_str = argv[i];
 
-        if( tmp_str == "-s" )
+        if( tmp_str == "-s4" )
         {
             i++;
-            args.serverIP = argv[i];
+            args.serverIP_4 = argv[i];
+            continue;
+        }
+
+        if( tmp_str == "-s6" )
+        {
+            i++;
+            args.serverIP_6 = argv[i];
             continue;
         }
 
@@ -206,7 +214,7 @@ int parseArgs(int argc, char* argv[], CliArgs &args)
         return 1;
     }
 
-    if(!(args.serverIP.size() > 0) && args.alias.empty())
+    if(!(args.serverIP_4.size() > 0 || args.serverIP_6.size() > 0) && args.alias.empty())
     {
         std::cerr << "Missing Server IP." << std::endl;
         return 1;
@@ -236,8 +244,13 @@ int parseArgs(int argc, char* argv[], CliArgs &args)
         }
     }
 
-    if(!args.alias.empty() && !args.serverIP.empty()) {
-        std::cerr << "Option --alias -s/server ip are mutual exclusive." << std::endl;
+    if(args.serverIP_4.size() > 0 && args.serverIP_6.size() > 0) {
+        std::cerr << "Xcc can connect to either an IPv4 or IPv6 but not to both at the same time." << std::endl;
+        return 1;
+    }
+
+    if(!args.alias.empty() && (!args.serverIP_4.empty() || !args.serverIP_6.empty() )) {
+        std::cerr << "Option --alias and -s are mutual exclusive." << std::endl;
         return 1;
     }
 
@@ -296,7 +309,7 @@ int selectProtocolVersion(CliArgs args, TransferInfo &transfer_info)
         transfer_info.pv = PV_X25519;
     } else if(!args.keyFile.empty() && args.serverPublicKeyFile.empty() && args.alias.empty()) {
         transfer_info.pv = PV_PSK_X25519;
-    } else if(!args.alias.empty() && args.serverIP.empty()) {
+    } else if(!args.alias.empty() && args.serverIP_4.empty()) {
         transfer_info.pv = PV_KPK_X25519;
     } else { return 1; }
 
@@ -321,7 +334,6 @@ int main(int argc, char* argv[])
 {
     CliArgs params;
     uint16_t port = 0x0000;
-    uint32_t serverIP = 0x00000000;
     ControlFrame control_frame;
 
     // ignore SIGPIPE in case writing to broken socket
@@ -350,20 +362,27 @@ int main(int argc, char* argv[])
     if(params.name.size() > 0 && params.readStdin) transfer_info.filePath = params.name.c_str();
     if(params.bandwidth.size() > 0)
     {
-        try
-        {
-            transfer_info.bandwidth = std::stoll(params.bandwidth);
-        }
-        catch(const std::exception& e)
-        {
-            std::cerr << e.what() << '\n';
+        int64_t bandwidth = tool::ParseBandwidth(params.bandwidth);
+
+        if(bandwidth == -1) {
+            std::cerr << "Error parsing --bandwidth value." << std::endl;
+            std::cerr << "Examples:\n--bandwidth 1m\n--bandwidth 1000k\n--bandwidth 1000000" << std::endl;
             return 1;
         }
-        if(transfer_info.bandwidth < MAX_DATA_FRAME_SIZE)
+
+        if(bandwidth < -1)
         {
-            std::cerr << "Bandwidth in byte can not be smaller than the maximum frame size (" << MAX_DATA_FRAME_SIZE << " byte)" << std::endl;
+            std::cerr << "Bandwidth can not be a negative value." << std::endl;
             return 1;
         }
+
+        if(bandwidth < (MAX_DATA_FRAME_SIZE * BUCKETS_PER_SEC))
+        {
+            std::cerr << "Bandwidth in byte can not be smaller than (" << MAX_DATA_FRAME_SIZE * BUCKETS_PER_SEC << " byte)" << std::endl;
+            return 1;
+        }
+
+        transfer_info.bandwidth = bandwidth;
     }
 
     int err = setSecurityVersion(params, transfer_info);
@@ -391,47 +410,25 @@ int main(int argc, char* argv[])
 
     // read server ip from file
     if(transfer_info.pv == PV_KPK_X25519) {
-        params.serverIP = Config_Manager_Client().GetServerIP(params.alias);
-        if(params.serverIP == "") {
+        params.serverIP_4 = Config_Manager_Client().GetServerIP(params.alias);
+        if(params.serverIP_4 == "") {
             std::cerr << "Could not extract server ip from config." << std::endl;
             return 1;
         }
         transfer_info.serverAlias = params.alias;
     }
 
-    // specifying server address
-    serverIP = tool::ip_from_str(params.serverIP);
-    sockaddr_in serverAddress;
-    serverAddress.sin_family = AF_INET;
-    serverAddress.sin_port = htons(port);
-    serverAddress.sin_addr.s_addr = htonl(serverIP);
-
-    // creating socket
-    int clientSocket = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-    transfer_info.clientSocket = clientSocket;
-
-    // sending connection request
-    int connErr = connect(clientSocket, reinterpret_cast<struct sockaddr*>(&serverAddress), sizeof(serverAddress));
-    if(connErr)
-    {
-        std::cerr << "main::ERROR::Connection to server failed." << std::endl;
-        close(clientSocket);
+    // connect server
+    int clientSocket = sio::xcc_connect_socket(params.serverIP_4, params.serverIP_6, port);
+    if(clientSocket < 0) {
+        std::cerr << "Could not create socket." << std::endl;
         return 1;
     }
+    transfer_info.clientSocket = clientSocket;
 
-    //set socket timeout
-    struct timeval timeout;
-    timeout.tv_sec = SOCKET_RCVTIMEO_SEC;
-    timeout.tv_usec = 0;
-    int sock_opt_err = setsockopt(clientSocket, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
-    if(sock_opt_err)
-    {
-        std::cerr << "main::WARNING::Could not set socket timeout.\n"<< std::endl;
-    }
-
-    // select and start ProtocolHandler
-    transfer_info.TransmissionID = 0x01;               // TODO: random number
-    connErr = selectProtocolHandler(transfer_info);
+    // start ProtocolHandler
+    transfer_info.TransmissionID = 0x01;               // TODO: randomize transmission id
+    int connErr = selectProtocolHandler(transfer_info);
     if(connErr) {
         std::cerr << "An error occurred during transfer!" << std::endl;
         return 1;

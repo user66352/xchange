@@ -15,7 +15,7 @@ options="-Wall -pipe $optimization -std=$standard"
 if [ "$1" = "DEBUG" ]
 then
 	echo "Building in DEBUG Mode!"
-	options="${options} -DDEBUG"
+	options="${options} -g -DDEBUG"
 elif [ "$1" = "static" ]
 then
 	echo "Building statically linked executables!"

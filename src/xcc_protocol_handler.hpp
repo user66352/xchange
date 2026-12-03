@@ -314,7 +314,8 @@ class EncryptedProtocolHandler
                 progress += bytes_read;
                 if(info.progress) {
                     std::cout << "\rProgress (Bytes): " << progress;
-                    if(!(flush_counter % 20)) std::cout.flush();
+                    if(!(flush_counter % 20))
+                        std::cout.flush();
                     flush_counter++;
                 }
 

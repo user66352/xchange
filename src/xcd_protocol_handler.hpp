@@ -43,23 +43,13 @@ struct Parameter
     SECURITY_VERSION sv = SV_NONE;
     std::vector<SECURITY_VERSION> allowedEncryptionVec = SECURITY_VERSION_VEC;
     std::vector<PROTOCOL_VERSION> allowedProtocolVec = PROTOCOL_VERSION_VEC;
-    uint32_t ip = INADDR_ANY;
+    std::string ipv4_str = "";
+    std::string ipv6_str = "";
     uint16_t port = DEFAULT_PORT;
     bool help = false;
     bool version = false;
     bool PrintNewID = false;
 };
-
-
-// DEBUG!!!
-void printEncData(SocketIO_Manager *siom)
-{
-    std::cout << "xcd_protocol_handler.hpp::DEBUG::SocketIO::printEncData/IV send to client:\n";
-    byte *iv = siom->getEncryptionModule()->getIV();
-    int iv_size = siom->getEncryptionModule()->getIVSize();
-    std::cout << tool::byteToHex(iv, iv_size, 'l') << std::endl;
-}
-
 
 class EncryptedProtocolHandler
 {
@@ -208,8 +198,9 @@ class EncryptedProtocolHandler
 
                 if(reading)
                     os.write(&pln_buffer[DATA_FRAME_HEADER_SIZE], recv_value);
-                else
+                else {
                     os.close();
+                }
             }
 
             // EOT indicates normal end of transmission
@@ -296,11 +287,6 @@ class EncryptedProtocolHandler
 
                         case STATE_ACCEPT_CONNECTION:
                         {
-                            #ifdef DEBUG
-                            std::cout << "xcd_protocol_handler.hpp::EncryptedProtocolHandler::STATE::STATE_ACCEPT_CONNECTION/send ctrl_frame & IV" << std::endl;
-                            printEncData(socketIO);
-                            #endif
-
                             err = socketIO->SendCtrlFrameEncrypted();
                             if(err)
                             {
@@ -388,7 +374,6 @@ class EncryptedProtocolHandler
                             std::cout << "xcd_protocol_handler.hpp::EncryptedProtocolHandler::STATE::STATE_PM_CLOSE_CONN" << std::endl;
                             #endif
 
-                            close(ClientSocket);
                             connected = false;
                             if(err) err_state = 1;
                             break;

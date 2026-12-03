@@ -1,9 +1,9 @@
 #include <cryptopp/twofish.h>
-#include <cryptopp/modes.h>
+// #include <cryptopp/modes.h>
 #include <cryptopp/osrng.h>
-#include <crypto++/hkdf.h>
+// #include <crypto++/hkdf.h>
 #include <cryptopp/hmac.h>
-#include <crypto++/sha.h>
+// #include <crypto++/sha.h>
 
 #include "xchange.hpp"
 #include "crypto_interface.hpp"
@@ -13,8 +13,8 @@ const int TWOFISH_KEY_LENGTH                = CryptoPP::Twofish::MAX_KEYLENGTH;
 const int TWOFISH_IV_LENGTH                 = CryptoPP::Twofish::BLOCKSIZE;
 const int TWOFISH_MAX_DATA_FRAME_SIZE       = (((MAX_DATA_FRAME_SIZE - MAC_SIZE) / CryptoPP::Twofish::BLOCKSIZE)  * CryptoPP::Twofish::BLOCKSIZE) - 1;
 const int TWOFISH_MAX_DATA_BLOCK_LENGTH     = TWOFISH_MAX_DATA_FRAME_SIZE - DATA_FRAME_HEADER_SIZE;
-const int TWOFISH_MAX_ENCRYPTED_BLOCK_COUNT = std::ceil((float)TWOFISH_MAX_DATA_BLOCK_LENGTH / (float)CryptoPP::Twofish::BLOCKSIZE);
-const int TWOFISH_FINAL_PADDING_SIZE        = MAX_DATA_FRAME_SIZE - MAC_SIZE - (TWOFISH_MAX_ENCRYPTED_BLOCK_COUNT * CryptoPP::Twofish::BLOCKSIZE);
+const int TWOFISH_MAX_ENCRYPTED_BLOCK_COUNT = std::ceil((float)TWOFISH_MAX_DATA_BLOCK_LENGTH / (float)16);
+const int TWOFISH_FINAL_PADDING_SIZE        = MAX_DATA_FRAME_SIZE - MAC_SIZE - (TWOFISH_MAX_ENCRYPTED_BLOCK_COUNT * 16);
 
 NAMESPACE_BEGIN(TWOLocal)
 
@@ -176,7 +176,7 @@ class TWOFISH_HMAC_Decrypt : public DecryptionInterface
         ~TWOFISH_HMAC_Decrypt() {
             memset(key, 0, TWOFISH_KEY_LENGTH);
             memset(macKey, 0, TWOFISH_KEY_LENGTH);
-            memset(sessionKey, 0, TWOFISH_KEY_LENGTH); 
+            memset(sessionKey, 0, TWOFISH_KEY_LENGTH);
         }
 
         std::string getCipherName() override { return std::string("TWOFISH_HMAC"); }

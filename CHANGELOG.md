@@ -1,12 +1,28 @@
 # Change Log  
   
+## Ver. 0.2.2  
+  
+### Added  
+  
+- IPv6 support  
+	- on xcc the server ip is now selected with `-s4` or `-s6`    
+	- on xcd local ip for listening is selected with `-i4` and `-i6`  
+	- if no listening interface is provided to xcd it will default to IPv4 any (0.0.0.0)  
+	- listening to any IPv6 can be setup via `-i4 0.0.0.0 -i6 ::` (listening on all IPv4 and IPv6 interfaces)  
+	- IPv6 is not yet implemented for setup in client.id/server.id local files  
+- shortening prefix for `--bandwidth` option  
+	- [k|K] and [m|M] (e.g. 500k instead 500000; 1M for 1000000)  
+- graceful shutdown for xcd  
+	- after receiving SIGINT xcd now waits for ongoing connections to finish but will not allow any new  
+  
+  
 ## Ver. 0.2.1  
   
 ### Added  
   
 - as an AES alternative xchange now offers Twofish encryption  
 	- Twofish is implemented in CBC mode and uses HMAC for authentication  
-	- on the client it is selected with "--encryption two" or whitelisted on the server with "--wl-encryption two"  
+	- on the client it is selected with `--encryption two` or whitlisted on the server with `--wl-encryption two`  
   
 - xcd is now able to test a clients identity via known public keys  
 	- in this mode a client selects a server via its alias  
@@ -14,25 +30,24 @@
 	- the client also now requires its own uid that he transmits to the server to identify itself  
 	- based on that identity the server is looking up the clients public key from a local file  
 	- this way client and server authenticate each other  
-	- when a secure and authenticated channel is created a new key exchange takes place to create ephemeral keys for the actual data exchange  
+	- when a secure channel is created a new key exchange takes place to create ephemeral keys for the actual data exchange  
 	- a client can have multiple servers defined in its local server.id, one server definition per line  
 	- a server can have multiple clients defined in its local client.id, one client definition per line  
 	- local files:  
-		- **client:** /home/user/.config/xchange/client/[client.id|server.id]  
+		- client: /home/user/.config/xchange/client/[client.id|server.id]  
                   client.id:  
                   **UID-HEX CLIENT-PUBLIC-KEY-BASE64 CLIENT-PRIVATE-KEY-BASE64**  
                   server.id:  
                   **SERVER-ALIAS SERVER-IP SERVER-PUBLIC-KEY-BASE64**  
-		- **server:** /home/user/.config/xchange/server/[client.id|server.id]  
+		- server: /home/user/.config/xchange/server/[client.id|server.id]  
                   server.id:  
                   **SERVER-PUBLIC-KEY-BASE64 SERVER-PRIVATE-KEY-BASE64**  
                   client.id  
                   **CLIENT-UID-HEX CLIENT-PUBLIC-KEY-BASE64**  
 	- this new protocol can be white-listed on the server with `--wl-protocol kpk`  
-	- it is auto selected on the client when a server is chosen by its alias:  
-   		  `xcc --alias server --encryption aes --message "important message"`  
+	- it is auto selected on the client when a server is choosen by its alias `xcc --alias server --encryption aes --message "important message"`  
 	- a new option on client and server prints a new local id to stdout `--print-new-id`  
-	- it can be used to write directly into the local id file to override the existing local id  
+	- theoretically it can be used to write directly into the local id file to override the existing local id  
 		- `xcc --print-new-id > .config/xchange/client/client.id`  
 		- `xcd --print-new-id > .config/xchange/server/server.id`  
   
@@ -52,7 +67,7 @@ server.id:
 ```bash  
 #alias server_ip server_public_key  
 sun 192.168.10.10 YSF5eBIbI4uMAD1CZfkD/iANp0VvE4EOFSBXrudf108=  
-moon 192.168.10.20 OwSXIHHfRqxecTCwBng/Lr31xB2Af/dWjX5NxI0LkDM=  
+local 127.0.0.1 OwSXIHHfRqxecTCwBng/Lr31xB2Af/dWjX5NxI0LkDM=  
 ```  
   
 #### SERVER  
@@ -67,9 +82,8 @@ OwSXIHHfRqxecTCwBng/Lr31xB2Af/dWjX5NxI0LkDM= OBSSUyedldQmlInEWZ/RG9HEnyD86HK7P5d
 client.id:  
   
 ```bash  
-#UID PUBLIC-KEY
+#UID PUBLIC-KEY  
 1333f40c5f96e668f772fd56 Grp/fE1ZtSRb6QPysCu3JhjjVrpgNr7PulEtsRFkNWw=  
-77028f8c4332fcb2c931cb53 C6JGuW7g3ZN8iS4D86kaR+fTlN5NFWFBx2MwM8kI7n0=  
 cf5d6365fb094f0bf0fdfd32 wBS9X+csWGv328ruviU54oV8S062drzxPUzGSpAoISI=  
 ```  
   

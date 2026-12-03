@@ -1,7 +1,6 @@
 // implementation of xchange daemon (xcd)
 // Todo:
 // - quota for receive folder
-// - setting for max file length
 
 #include <list>
 #include <mutex>
@@ -9,7 +8,6 @@
 #include <fstream>
 #include <iostream>
 #include <filesystem>
-#include <fcntl.h>
 #include <unistd.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
@@ -22,14 +20,21 @@
 #define seconds(x) std::chrono::seconds(x)
 
 typedef std::list<ConnectionManager *> ConnManagerList_t;
+std::mutex ListLock;
+ConnManagerList_t ConnectionManagerList;
+
+std::jthread mainLoop_4;
+std::jthread mainLoop_6;
+
+std::atomic<bool> stop{false};
 
 void cleanUp();
 
+
 void sigint_handler(int s)
 {
-    *global_info.stderrStream << "\rReceived SIGINT, xcd terminated." << std::endl;
-    cleanUp();
-    exit(0);
+    stop.store(true);
+    stop.notify_all();
 }
 
 uint16_t getPort(std::string port_str)
@@ -94,11 +99,17 @@ int parseArgs(int argc, char* argv[], Parameter &params)
     {
         tmp_str = argv[i];
 
-        if( tmp_str == "-i" )
+        if( tmp_str == "-i4" )
         {
             i++;
-            std::string ip_str = argv[i];
-            params.ip = tool::ip_from_str(ip_str);
+            params.ipv4_str = argv[i];
+            continue;
+        }
+
+        if( tmp_str == "-i6" )
+        {
+            i++;
+            params.ipv6_str = argv[i];
             continue;
         }
 
@@ -195,7 +206,7 @@ int checkArgsPlausibility(Parameter &params, int argc)
             *global_info.stderrStream << "When requesting a new server identity no other parameter will be considered." << std::endl;
             err_state = 1;
         } else
-           return 0;
+            return 0;
     }
 
     if(!err_state && params.msgOutFile.size() == 0 && params.outDir.size() == 0)
@@ -217,39 +228,39 @@ int checkArgsPlausibility(Parameter &params, int argc)
 }
 
 // started as a separat thread to continuously clear out finished connection threads
-void CleanUpConnManagerList(ConnManagerList_t *ConnManagerList, std::mutex *lockMutex) {
-    
-    for(;;) {
+void CleanUpConnManagerList(std::stop_token st) {
 
+    for(;;) {
         {   // scope required to give the std::lock_guard a limited lifetime
-            std::lock_guard<std::mutex> lock(*lockMutex);
-        
-            for(auto &cm : *ConnManagerList) {
+            std::lock_guard<std::mutex> lock(ListLock);
+
+            for(auto &cm : ConnectionManagerList) {
                 if(cm->isDone()) {
-                    int clientSocket = cm->GetClientSocket();
-                    if(fcntl(clientSocket, F_GETFD) != -1) {
-                        close(clientSocket);
-                    }
                     delete cm;
                     cm = nullptr;
                 }
             }
-            ConnManagerList->remove(nullptr);
+            ConnectionManagerList.remove(nullptr);
         }
-
-        std::this_thread::sleep_for(seconds(10));
+        if(st.stop_requested() && ConnectionManagerList.empty()) break;
+        std::this_thread::sleep_for(seconds(1));
     }
 }
 
-int mainLoop(int serverSocket, Parameter params)
+int ActiveConnections() {
+    std::lock_guard<std::mutex> lock(ListLock);
+
+    int connectionCount = 0;
+    for(auto &cm : ConnectionManagerList) if(!cm->isDone()) connectionCount++;
+
+    return connectionCount;
+}
+
+void mainLoop(std::stop_token st, int serverSocket, Parameter params)
 {
     int clientSocket;
     bool serve = true;
-    std::mutex ListLock;
-    ConnManagerList_t ConnectionManagerList;
     ProgramState state = STATE_WAIT_FOR_CONNECTION;
-
-    std::jthread ListCleanUpWorker(CleanUpConnManagerList, &ConnectionManagerList, &ListLock);
 
     while(serve)
     {
@@ -260,10 +271,13 @@ int mainLoop(int serverSocket, Parameter params)
                 clientSocket = 0;
                 clientSocket = accept(serverSocket, nullptr, nullptr);
 
-                if(clientSocket > 0)
+                if(st.stop_requested()) state = STATE_STOP_SERVER;
+                else if((ActiveConnections() >= MAX_CONNECTED_CLIENTS) && clientSocket > 0) {
+                    close(clientSocket);
+                } else if(clientSocket > 0) {
                     state = STATE_START_CONN_MANAGER;
-                else
-                {
+                }
+                else {
                     *global_info.stderrStream << "mainLoop::Error receiving incoming connection." << std::endl;
                 }
                 break;
@@ -291,7 +305,6 @@ int mainLoop(int serverSocket, Parameter params)
                 break;
         }
     }
-    return 0;
 }
 
 void cleanUp()
@@ -396,42 +409,46 @@ int main(int argc, char* argv[])
         global_info.stderrStream = &err_stream;
     }
 
-    // create server socket
-    int serverSocket = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-    if(serverSocket < 0)
-    {
+    // setup sockets
+    const char *ipv4 = nullptr;
+    const char *ipv6 = nullptr;
+
+    if(!params.ipv4_str.empty()) ipv4 = params.ipv4_str.c_str();
+    if(!params.ipv6_str.empty()) ipv6 = params.ipv6_str.c_str();
+
+    Sockets sockets;
+    if(sio::xcd_create_sockets(ipv4, ipv6, params.port, sockets)) {
         *global_info.stderrStream << "Error creating server socket." << std::endl;
         cleanUp();
         return(1);
     }
 
-    // specifying server address
-    sockaddr_in serverAddress;
-    serverAddress.sin_family = AF_INET;
-    serverAddress.sin_port = htons(params.port);
-    serverAddress.sin_addr.s_addr = htonl(params.ip);    // or inet_aton(); inet_addr(const char*)
+    if(sockets.ipv4_socket > 0) mainLoop_4 = std::jthread{mainLoop, sockets.ipv4_socket, params};
+    if(sockets.ipv6_socket > 0) mainLoop_6 = std::jthread{mainLoop, sockets.ipv6_socket, params};
 
-    // binding socket
-    int err = bind(serverSocket, reinterpret_cast<struct sockaddr*>(&serverAddress), sizeof(serverAddress));
-    if(err)
-    {
-        *global_info.stderrStream << "Error binding socket." << std::endl;
-        cleanUp();
-        return(1);
-    }
+    std::jthread ListCleanUpWorker(CleanUpConnManagerList);
 
-    // listening to the assigned socket, max 10 parallel connections/clients
-    err = listen(serverSocket, MAX_CONNECTED_CLIENTS);
-    if(err)
-    {
-        *global_info.stderrStream << "Error setting up server socket to listen at port: " << static_cast<int>(params.port) << std::endl;
-        cleanUp();
-        return(1);
-    }
+    // waiting for SIGINT to shutdown
+    stop.wait(false);
 
-    int error = mainLoop(serverSocket, params);
+    *global_info.stderrStream << "\rReceived SIGINT, xcd terminating..." << std::endl;
+
+    if(sockets.ipv4_socket > 0) mainLoop_4.request_stop();
+    if(sockets.ipv6_socket > 0) mainLoop_6.request_stop();
+    ListCleanUpWorker.request_stop();
+
+    *global_info.stderrStream << "Waiting for open connections/threads to close..." << std::endl;
+
+    while(ActiveConnections()) std::this_thread::sleep_for(seconds(1));
+
+    if(sockets.ipv4_socket > 0) shutdown(sockets.ipv4_socket, SHUT_RDWR);
+    if(sockets.ipv6_socket > 0) shutdown(sockets.ipv6_socket, SHUT_RDWR);
 
     cleanUp();
 
-    return error;
+    ListCleanUpWorker.join();
+
+    *global_info.stderrStream << "Done" << std::endl;
+
+    return 0;
 }

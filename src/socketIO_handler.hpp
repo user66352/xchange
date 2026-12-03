@@ -49,7 +49,6 @@ class PublicKeyManager
         ~PublicKeyManager()
         {
             memset(privateKey, 0x00, CryptoPP::x25519::SECRET_KEYLENGTH);
-            memset(publicKey, 0x00, CryptoPP::x25519::PUBLIC_KEYLENGTH);
             memset(sharedKey, 0x00, CryptoPP::x25519::SHARED_KEYLENGTH);
         }
 
@@ -222,8 +221,6 @@ class SocketIO_Manager
             enc->setKey(sharedKey);
             dec->setKey(sharedKey);
         }
-
-
 
     public:
         SocketIO_Manager(int sock, SECURITY_VERSION sv, PROTOCOL_VERSION pv) {

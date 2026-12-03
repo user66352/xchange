@@ -110,7 +110,7 @@ class ConnectionManager
                         EncryptedProtocolHandler ph_encrypted(clientSocket, params, ctrl_header);
                         if(ph_encrypted.getError())
                         {
-                            *global_info.stderrStream << tool::current_time_string() << "::ConnectionManager::ERROR::DefaultProtocolHandler returned an error." << std::endl;
+                            *global_info.stderrStream << tool::current_time_string() << "::ConnectionManager::ERROR::EncryptedProtocolHandler returned an error." << std::endl;
                             err_state = 1;
                         }
                         state = STATE_STOP_CONNECTION_MANAGER;
@@ -127,6 +127,7 @@ class ConnectionManager
                         break;
                 }
             }
+            close(clientSocket);
             done = true;
         }
 
@@ -140,8 +141,6 @@ class ConnectionManager
         }
 
         ~ConnectionManager() {}
-
-        int GetClientSocket() { return clientSocket; }
 
         bool isDone() { return done.load(); }
 };

@@ -15,6 +15,7 @@
 #include <iostream>
 #include <netinet/in.h>
 #include <sys/socket.h>
+#include <arpa/inet.h>
 #include <sys/ioctl.h>
 #include <unistd.h>
 #include <errno.h>
@@ -25,7 +26,7 @@
 #include <cryptopp/base64.h>
 #include <cryptopp/filters.h>
 
-std::string program_version_str = "0.2.1";
+std::string program_version_str = "0.2.2";
 
 /* memory size macros */
 #define  B(x)  (x)
@@ -35,6 +36,11 @@ std::string program_version_str = "0.2.1";
 
 typedef uint8_t byte;
 typedef uint16_t chksum_t;
+
+struct Sockets {
+    int ipv4_socket;
+    int ipv6_socket;
+};
 
 enum ACK_ERROR_CODE : uint32_t
 {
@@ -61,7 +67,7 @@ enum DATA_TYPE
 };
 
 // valid values for PV: PV > PV_NONE || PV < PV_LAST
-enum PROTOCOL_VERSION : uint16_t
+enum PROTOCOL_VERSION : uint8_t
 {
     PV_NONE,
     PV_X25519,              // unauthenticated public key exchange
@@ -356,6 +362,31 @@ namespace tool
         return std::string(buffer);
     }
 
+    // parse kK or mM from bandwidth string
+    // returns bandwidth in byte or -1 on parsing error
+    int64_t ParseBandwidth(std::string bwstr)
+    {
+        char last = bwstr.at(bwstr.size() - 1);
+
+        if(last >= 'A' && last <= 'z')
+            bwstr.resize(bwstr.size() - 1);
+
+        try {
+            if(last == 'k' || last == 'K') {
+                return std::stol(bwstr) * 1000;
+            } else if(last == 'm' || last == 'M') {
+                return std::stol(bwstr) * 1000000;
+            } else
+                return std::stol(bwstr);
+        } catch (std::invalid_argument const& ex) {
+            // std::cout << ex.what() << std::endl;
+        } catch (std::out_of_range const& ex) {
+            // std::cout << ex.what() << std::endl;
+        }
+
+        return -1;
+    }
+
     uint8_t bufferChkSum(void *buffer, int size)
     {
         uint8_t *bPointer = reinterpret_cast<uint8_t *>(buffer);
@@ -444,6 +475,166 @@ namespace tool
 
 namespace sio
 {
+    #ifdef SERVER
+    // open server sockets for given IPs
+    // if none is provided ipv4 socket will be created listening on INADDR_ANY
+    // return 0 on success, 1 on error
+    int xcd_create_sockets(const char *ipv4, const char *ipv6, int port, Sockets &res) {
+
+        int fd4 = 0;
+        int fd6 = 0;
+        bool any_v4 = false;
+        res = { .ipv4_socket = -1, .ipv6_socket = -1 };
+
+        if(ipv4 == nullptr && ipv6 == nullptr) any_v4 = true;
+
+        // IPv4 socket
+        if (ipv4 != nullptr || any_v4) {
+            int fd4 = socket(AF_INET, SOCK_STREAM, 0);
+            if(fd4 < 0){
+                *global_info.stderrStream << "Error creating server IPv4 socket." << std::endl;
+                goto error;
+            }
+
+            int opt = 1;
+            setsockopt(fd4, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
+
+            struct sockaddr_in addr4;
+            std::memset(&addr4, 0, sizeof(sockaddr_in));
+            addr4.sin_family = AF_INET;
+            addr4.sin_port = htons(port);
+
+            if (any_v4) {
+                addr4.sin_addr.s_addr = htonl(INADDR_ANY);
+            } else {
+                if (!inet_pton(AF_INET, ipv4, &addr4.sin_addr)) {
+                    *global_info.stderrStream << "Invalid ipv4 address: " << ipv4 << std::endl;
+                    goto error;
+                }
+            }
+
+            if(bind(fd4, (struct sockaddr *)&addr4, sizeof(addr4))) {
+                *global_info.stderrStream << "Error biding IPv4 socket." << std::endl;
+                goto error;   
+            }
+
+            if(listen(fd4, MAX_CONNECTED_CLIENTS)) {
+                *global_info.stderrStream << "Error setting up server IPv4 socket to listen at port: " << port << std::endl;
+                goto error;
+            }
+            res.ipv4_socket = fd4;
+        }
+
+        // IPv6 socket
+        if (ipv6 != nullptr) {
+            int fd6 = socket(AF_INET6, SOCK_STREAM, 0);
+            if (fd6 < 0) {
+                *global_info.stderrStream << "Error creating server IPv6 socket." << std::endl;
+                goto error;
+            }
+
+            int opt = 1;
+            setsockopt(fd6, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
+            setsockopt(fd6, IPPROTO_IPV6, IPV6_V6ONLY, &opt, sizeof(opt));
+
+            struct sockaddr_in6 addr6;
+            std::memset(&addr6, 0, sizeof(sockaddr_in6));
+            addr6.sin6_family = AF_INET6;
+            addr6.sin6_port = htons(port);
+
+            if (!inet_pton(AF_INET6, ipv6, &addr6.sin6_addr)) {
+                *global_info.stderrStream << "Invalid IPv6 address: " << ipv6 << std::endl;
+                goto error;
+            }
+            
+            if(bind(fd6, (struct sockaddr *)&addr6, sizeof(addr6))) {
+                *global_info.stderrStream << "Error binding IPv6 socket." << std::endl;
+                goto error;
+            }
+
+            if(listen(fd6, MAX_CONNECTED_CLIENTS)) {
+                *global_info.stderrStream << "Error setting up server IPv6 socket to listen at port: " << port << std::endl;
+                goto error;
+            }
+            res.ipv6_socket = fd6;
+        }
+
+        return 0;
+
+    error:
+        if(fd4 > -1) close(fd4);
+        if(fd6 > -1) close(fd6);
+        return 1;
+    }
+    #endif
+
+    #ifdef CLIENT
+    // connect to given server ip/port
+    // return client socket or -1 on error
+    int xcc_connect_socket(const std::string &ipv4, const std::string &ipv6, uint16_t port) {
+
+        if(!ipv4.empty() && !ipv6.empty()) {
+            std::cerr << "Too many ip parmeter." << std::endl;
+            return -1;
+        }
+
+        int connErr = 0;
+        int clientSocket = -1;
+        size_t sockaddrSize = 0;
+        struct sockaddr *serverAddress = nullptr;
+
+        if(ipv4.size() > 0)
+        {
+            sockaddr_in addr4;
+            std::memset(&addr4, 0, sizeof(addr4));
+            addr4.sin_family = AF_INET;
+            addr4.sin_port   = htons(port);
+            if(inet_pton(AF_INET, ipv4.c_str(), &addr4.sin_addr) == 0) {
+                std::cerr << "Not a valid IPv4 address." << std::endl;
+                return -1;
+            }
+            clientSocket  = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+            serverAddress = reinterpret_cast<struct sockaddr*>(&addr4);
+            sockaddrSize  = sizeof(addr4);
+        }
+
+        if(ipv6.size() > 0)
+        {
+            sockaddr_in6 addr6;
+            std::memset(&addr6, 0, sizeof(addr6));
+            addr6.sin6_family = AF_INET6;
+            addr6.sin6_port   = htons(port);
+            if(inet_pton(AF_INET6, ipv6.c_str(), &addr6.sin6_addr) == 0) {
+                std::cerr << "Not a valid IPv6 address." << std::endl;
+                return -1;
+            }
+            clientSocket  = socket(AF_INET6, SOCK_STREAM, IPPROTO_TCP);
+            serverAddress = reinterpret_cast<struct sockaddr*>(&addr6);
+            sockaddrSize  = sizeof(addr6);
+        }
+
+        connErr = connect(clientSocket, serverAddress, sockaddrSize);
+        if(connErr == -1)
+        {
+            std::cerr << "Connect to server failed." << std::endl;
+            close(clientSocket);
+            return -1;
+        }
+
+        //set socket timeout
+        struct timeval timeout;
+        timeout.tv_sec = SOCKET_RCVTIMEO_SEC;
+        timeout.tv_usec = 0;
+        int sock_opt_err = setsockopt(clientSocket, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+        if(sock_opt_err)
+        {
+            std::cerr << "Could not set socket timeout.\n"<< std::endl;
+        }
+
+        return clientSocket;
+    }
+    #endif
+
     int getWriteSocketQueueSize(int sock)
     {
         int total_queue_size = 0;
