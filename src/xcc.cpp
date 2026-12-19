@@ -174,6 +174,8 @@ int parseArgs(int argc, char* argv[], CliArgs &args)
             args.version = true;
             break;
         }
+
+        return 1;
     }
 
     if(args.help)
