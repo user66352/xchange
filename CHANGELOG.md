@@ -1,5 +1,27 @@
 # Change Log  
   
+## Ver. 0.2.3  
+  
+### Added   
+  
+- IPv6 addresses can now be used in server alias config  
+- xcc will auto-detect the IP format used in server.id  
+  
+**Examples:**
+  
+```bash  
+#alias server_ip server_public_key  
+sun 192.168.10.10 YSF5eBIbI4uMAD1CZfkD/iANp0VvE4EOFSBXrudf108=  
+local 127.0.0.1 OwSXIHHfRqxecTCwBng/Lr31xB2Af/dWjX5NxI0LkDM=  
+```  
+
+```bash  
+#alias server_ip server_public_key  
+sun fe80::200:5aee:feaa:20a2 YSF5eBIbI4uMAD1CZfkD/iANp0VvE4EOFSBXrudf108=  
+local 127.0.0.1 OwSXIHHfRqxecTCwBng/Lr31xB2Af/dWjX5NxI0LkDM=  
+```  
+  
+  
 ## Ver. 0.2.2  
   
 ### Added  

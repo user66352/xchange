@@ -26,7 +26,7 @@
 #include <cryptopp/base64.h>
 #include <cryptopp/filters.h>
 
-std::string program_version_str = "0.2.2";
+std::string program_version_str = "0.2.3";
 
 /* memory size macros */
 #define  B(x)  (x)
@@ -40,6 +40,13 @@ typedef uint16_t chksum_t;
 struct Sockets {
     int ipv4_socket;
     int ipv6_socket;
+};
+
+enum IP_VER : uint8_t
+{
+    IPV_NONE,
+    IPV_4,
+    IPV_6
 };
 
 enum ACK_ERROR_CODE : uint32_t
@@ -470,6 +477,34 @@ namespace tool
         std::cout << "#PUBLIC-KEY PRIVATE-KEY\n";
         std::cout << public_key_b64 << " " << private_key_b64 << std::endl;
         #endif
+    }
+
+    IP_VER detect_ip_ver(const char *ipstr)
+    {
+        IP_VER ipver = IPV_NONE;
+
+        auto countSubstr = [] (const char *haystack, const char *needle) {
+            int count = 0;
+            const char *substr = haystack;
+            while((substr = strstr(substr, needle)))
+            {
+                substr++;
+                count++;
+            }
+            return count;
+        };
+
+        if(strstr(ipstr, ".")) {
+            int count = countSubstr(ipstr, ".");
+            if(count == 3) ipver = IPV_4;
+        }
+
+        if(strstr(ipstr, ":")) {
+            int count = countSubstr(ipstr, ":");
+            if(count >= 2 && count <= 7) ipver = IPV_6;
+        }
+
+        return ipver;
     }
 }
 

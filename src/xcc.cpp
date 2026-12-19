@@ -409,9 +409,26 @@ int main(int argc, char* argv[])
     }
 
     // read server ip from file
-    if(transfer_info.pv == PV_KPK_X25519) {
-        params.serverIP_4 = Config_Manager_Client().GetServerIP(params.alias);
-        if(params.serverIP_4 == "") {
+    if(transfer_info.pv == PV_KPK_X25519)
+    {
+        std::string ipstr = Config_Manager_Client().GetServerIP(params.alias);
+        IP_VER ipver = tool::detect_ip_ver(ipstr.c_str());
+
+        switch (ipver)
+        {
+        case IPV_4:
+            params.serverIP_4 = ipstr;
+            break;
+
+        case IPV_6:
+            params.serverIP_6 = ipstr;
+            break;
+        
+        default:
+            break;
+        }
+
+        if(params.serverIP_4.empty() && params.serverIP_6.empty()) {
             std::cerr << "Could not extract server ip from config." << std::endl;
             return 1;
         }
