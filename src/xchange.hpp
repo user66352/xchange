@@ -26,7 +26,7 @@
 #include <cryptopp/base64.h>
 #include <cryptopp/filters.h>
 
-std::string program_version_str = "0.2.3";
+std::string program_version_str = "0.2.4";
 
 /* memory size macros */
 #define  B(x)  (x)
@@ -182,8 +182,10 @@ const int ACK_FRAME_SIZE = sizeof(ACK_FRAME);
 const int CTRL_FRAME_SIZE = sizeof(CTRL_FRAME);
 const int DATA_FRAME_HEADER_SIZE = sizeof(DATA_FRAME_HEADER);
 
-const int MAX_IV_SIZE = 24;                                                     // iv length of XChaCha, set fixed to prevent variable length array warnings
+const int MAX_IV_SIZE  = 24;                                                     // iv length of XChaCha, set fixed to prevent variable length array warnings
 const int MAX_KEY_SIZE = 32;
+const int REKEY_COUNT  = 0x10000;                                                // frame counter after which a rekey starts
+
 const int CLIENT_ID_SIZE = 12;
 const int MAX_DATA_FRAME_SIZE = MSS;                                            // max bytes send at once as one; considered a frame (meta data/header + user data)
 const int MAX_DATA_BLOCK_SIZE = MAX_DATA_FRAME_SIZE - DATA_FRAME_HEADER_SIZE;   // fit data frame to non-jumbo tcp frame , max user data bytes per frame

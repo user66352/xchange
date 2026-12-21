@@ -222,6 +222,8 @@ class SocketIO_Manager
             dec->setKey(sharedKey);
         }
 
+
+
     public:
         SocketIO_Manager(int sock, SECURITY_VERSION sv, PROTOCOL_VERSION pv) {
             ClientSocket = sock;
@@ -254,6 +256,31 @@ class SocketIO_Manager
         }
 
         int GetFrameOrderRcvChn() { return rcv_chn_info.frame_order_nbr; }
+
+        int GetFrameOrderSndChn() { return snd_chn_info.frame_order_nbr; }
+
+        int Rekey()
+        {
+            pkm.GenerateKeyPair();
+
+            int error = SendLocalPublicKeyEncrypted();
+            if(error == -1) {
+                std::string error_msg = "socketIO_handler.hpp::SocketIO_Manager::Rekey::Error::Error while sending publik key.";
+                printError(error_msg);
+                return 1;
+            }
+
+            CryptoPP::byte *shared_key = GenerateSharedKeyAuthenticated();
+            if(!shared_key) {
+                std::string error_msg = "socketIO_handler.hpp::SocketIO_Manager::Rekey::Error::Error while generating shared secret.";
+                printError(error_msg);
+                return 1; 
+            }
+
+            SetSharedKey(shared_key);
+
+            return 0;
+        }
 
         int PublicKeyExchange()
         {
@@ -399,13 +426,6 @@ class SocketIO_Manager
             }
             
             rcv_chn_info.frame_order_nbr++;
-
-            // close connection at 32bit rollover
-            if(rcv_chn_info.frame_order_nbr == 0) {
-                std::string error_msg = "socketIO_handler.hpp::SocketIO_Manager::ReadDataFrame::Warning::Maximum frame count reached for transmission.";
-                printError(error_msg);
-                return -1;
-            }
 
             // test for EOT frame
             int return_value = data_header.data_size;

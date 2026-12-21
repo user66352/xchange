@@ -1,5 +1,17 @@
 # Change Log  
   
+  
+## Ver. 0.2.4  
+  
+### Added  
+  
+- added automatic re-key for all encryption methods and protocols  
+- it is performed after 0x10000 transferred frames (every ~100MB)  
+- if that’s to aggressive it can be increased in xchange.hpp under REKEY_COUNT  
+- the re-key occurs encrypted and authenticated  
+- with adding re-key now also the transfer limit of 6TB was removed  
+  
+  
 ## Ver. 0.2.3  
   
 ### Added   

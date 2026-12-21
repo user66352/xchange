@@ -19,16 +19,14 @@ Xchange is not a file sharing tool.
 	- but without pre-shared keys the key exchange is performed unauthenticated  
 - supports multiple encryption modes (ChaCha, XChaCha, AES, Twofish)  
 	- all modes using message authentication  
+- no (known) transfer limit  
+- up to 10 clients can connect to a server at the same time  
 - minimum dependencies, the only non-standard library required is libcrypto++ (ver. 8.9.0)  
 - written for POSIX compliant OS  
   
 Regarding limitations, in its current release state a message can not be longer than 1 data frame.  
 That’s currently at least 1413 Byte per message (depending on the selected encryption).  
 So longer messages need to be send as file.  
-  
-The largest possible file size is about 6TB.  
-Right now the server closes any transfer after 2³² received frames.   
-Up to 10 clients can connect at the same time.  
   
   
 ## Usage  

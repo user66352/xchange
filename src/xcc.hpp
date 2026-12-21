@@ -114,6 +114,8 @@ class DataFrame
             return transmitBuffer;
         }
 
+        byte getFlags() { return header.flags; }
+
         void reset() { resetHeader(); }
 };
 

@@ -298,7 +298,6 @@ class EncryptedProtocolHandler
                 bytes_read = file_io->ReadBytes(inBuffer, DATA_BLOCK_SIZE);
                 data_frame.setFlag(FLAG_DATA_FRAME);
                 data_frame.setTransmissionID(info.TransmissionID);
-                data_frame.setTransmissionID(info.TransmissionID);
                 data_frame.setData(inBuffer, bytes_read);
 
                 // send data frame
@@ -331,6 +330,9 @@ class EncryptedProtocolHandler
                         frameBudget = framesPerBucket;
                     }
                 }
+
+                if(!(socketIO->GetFrameOrderSndChn() % REKEY_COUNT))
+                    socketIO->Rekey();
             }
 
             // send end-of-transmission frame

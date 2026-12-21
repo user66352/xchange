@@ -201,6 +201,9 @@ class EncryptedProtocolHandler
                 else {
                     os.close();
                 }
+
+                if(!(socketIO->GetFrameOrderRcvChn() % REKEY_COUNT))
+                    socketIO->Rekey();
             }
 
             // EOT indicates normal end of transmission
