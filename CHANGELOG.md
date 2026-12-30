@@ -5,7 +5,7 @@
   
 ### Fixed  
   
-- fixed a memory leak in xcd that would have caused a stack overflow over time when clients using --alias/logging in repeatedly with shared public key mode  
+- fixed a memory leak in xcd occurring when clients using --alias/logging in with shared public key mode  
   
   
 ## Ver. 0.2.4  
