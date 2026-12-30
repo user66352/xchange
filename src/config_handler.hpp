@@ -5,7 +5,6 @@
 #include <vector>
 #include <fstream>
 #include <filesystem>
-#include <crypto++/base64.h>
 
 #include "xchange.hpp"
 
@@ -200,7 +199,6 @@ class Config_Manager_Server : public CONFIG_MANAGER
 
         ~Config_Manager_Server() {
             memset(local_config_b64.private_key_b64.data(), 0x00, local_config_b64.private_key_b64.size());
-            memset(&local_config_b64, 0x00, sizeof(LOCAL_CONFIG_BASE64));
         }
 
         int isError() override { return error; }
@@ -381,7 +379,6 @@ class Config_Manager_Client : public CONFIG_MANAGER
 
         ~Config_Manager_Client() {
             memset(local_config_b64.private_key_b64.data(), 0x00, local_config_b64.private_key_b64.size());
-            memset(&local_config_b64, 0x00, sizeof(LOCAL_CONFIG_BASE64));
         }
 
         int isError() override { return error; }

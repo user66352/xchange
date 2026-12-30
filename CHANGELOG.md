@@ -1,6 +1,13 @@
 # Change Log  
   
   
+## Ver. 0.2.5  
+  
+### Fixed  
+  
+- fixed a memory leak in xcd that would have caused a stack overflow over time when clients using --alias/logging in repeatedly with shared public key mode  
+  
+  
 ## Ver. 0.2.4  
   
 ### Added  
