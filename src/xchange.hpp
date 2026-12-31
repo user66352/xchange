@@ -26,7 +26,7 @@
 #include <cryptopp/base64.h>
 #include <cryptopp/filters.h>
 
-std::string program_version_str = "0.2.4";
+std::string program_version_str = "0.2.5";
 
 /* memory size macros */
 #define  B(x)  (x)
